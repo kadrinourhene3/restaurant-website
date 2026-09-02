@@ -16,3 +16,14 @@ node_modules
 .tools/
 node-v*-win-x64.zip
 *.tsbuildinfo
+/lib/generated/prisma
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Local AI tools
+.agents/
+.claude/
+.windsurf/
