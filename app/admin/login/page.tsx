@@ -1,6 +1,6 @@
 'use client'
 
-import { FormEvent, useState } from 'react'
+import { FormEvent, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
 export default function AdminLoginPage() {
@@ -10,9 +10,13 @@ export default function AdminLoginPage() {
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const loginInFlight = useRef(false)
 
   const handleLogin = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+
+    if (loginInFlight.current) return
+    loginInFlight.current = true
 
     setLoading(true)
     setError('')
@@ -29,11 +33,11 @@ export default function AdminLoginPage() {
         }),
       })
 
-      const data = await response.json()
+      const data = await response.json().catch(() => null)
 
       if (!response.ok) {
         throw new Error(
-          data.error || 'Email ou mot de passe incorrect.'
+          data?.error || 'Email ou mot de passe incorrect.'
         )
       }
 
@@ -48,6 +52,7 @@ export default function AdminLoginPage() {
           : 'Une erreur est survenue.'
       )
     } finally {
+      loginInFlight.current = false
       setLoading(false)
     }
   }

@@ -1,25 +1,18 @@
 import "dotenv/config";
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "../lib/generated/prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
-
-const connectionString = process.env.DATABASE_URL;
-
-if (!connectionString) {
-  throw new Error("DATABASE_URL is not defined");
-}
-
-const adapter = new PrismaPg({
-  connectionString,
-});
-
-const prisma = new PrismaClient({
-  adapter,
-});
+import { prisma } from "../lib/prisma";
 
 async function main() {
-  const email = "admin@darsaveurs.com";
-  const password = "DarSaveurs2026!";
+  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD;
+
+  if (!email || !email.includes("@")) {
+    throw new Error("ADMIN_EMAIL must contain a valid email address");
+  }
+
+  if (!password || password.length < 12) {
+    throw new Error("ADMIN_PASSWORD must contain at least 12 characters");
+  }
 
   const passwordHash = await bcrypt.hash(password, 12);
 
@@ -38,7 +31,6 @@ async function main() {
 
   console.log("✅ Admin created successfully");
   console.log("Email:", admin.email);
-  console.log("Password: DarSaveurs2026!");
 }
 
 main()

@@ -6,6 +6,7 @@
     "dev": "next dev",
     "build": "prisma generate && next build",
     "start": "next start",
+    "test:integration": "tsx scripts/integration-test.ts",
     "admin:create": "tsx prisma/create-admin.ts",
     "db:seed": "tsx prisma/seed.ts"
   },

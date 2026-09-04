@@ -1,7 +1,7 @@
 'use client'
 
 import Image from 'next/image'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowDown,
@@ -16,16 +16,6 @@ import {
   Utensils,
   X,
 } from 'lucide-react'
-
-const categories = [
-  'Tous',
-  'Entrées',
-  'Traditionnels',
-  'Grillades',
-  'Poissons',
-  'Desserts',
-  'Boissons',
-]
 
 type MenuItem = {
   id: string
@@ -126,6 +116,7 @@ export default function RestaurantSite() {
   const [submitted, setSubmitted] = useState(false)
   const [loadingReservation, setLoadingReservation] = useState(false)
   const [reservationError, setReservationError] = useState('')
+  const reservationSubmitting = useRef(false)
 
   const [reservationData, setReservationData] = useState({
     fullName: '',
@@ -138,13 +129,16 @@ export default function RestaurantSite() {
   })
 
   // --------------------------------------------------
-  // ENVOYER UNE RESERVATION
+  // ENVOYER UNE DEMANDE DE RESERVATION
   // --------------------------------------------------
 
   const handleReservation = async (
     e: React.FormEvent<HTMLFormElement>
   ) => {
     e.preventDefault()
+
+    if (reservationSubmitting.current) return
+    reservationSubmitting.current = true
 
     setLoadingReservation(true)
     setReservationError('')
@@ -159,17 +153,19 @@ export default function RestaurantSite() {
         body: JSON.stringify(reservationData),
       })
 
-      const data = await response.json()
+      const data = await response.json().catch(() => null)
 
       if (!response.ok) {
         throw new Error(
-          data.error ||
+          data?.error ||
             'Une erreur est survenue lors de la réservation.'
         )
       }
 
+      // La réservation est maintenant créée en PENDING
       setSubmitted(true)
 
+      // Réinitialiser le formulaire
       setReservationData({
         fullName: '',
         phone: '',
@@ -188,6 +184,7 @@ export default function RestaurantSite() {
           : 'Une erreur est survenue lors de la réservation.'
       )
     } finally {
+      reservationSubmitting.current = false
       setLoadingReservation(false)
     }
   }
@@ -196,35 +193,41 @@ export default function RestaurantSite() {
   // CHARGER LE MENU
   // --------------------------------------------------
 
-  useEffect(() => {
-    async function loadMenu() {
-      try {
-        setLoadingMenu(true)
-        setMenuError('')
+  const loadMenu = useCallback(async () => {
+    try {
+      setLoadingMenu(true)
+      setMenuError('')
 
-        const response = await fetch('/api/menu')
+      const response = await fetch('/api/menu', { cache: 'no-store' })
+      const data = await response.json().catch(() => null)
 
-        if (!response.ok) {
-          throw new Error('Impossible de récupérer le menu')
-        }
-
-        const data: MenuItem[] = await response.json()
-
-        setMenuItems(data)
-      } catch (error) {
-        console.error(
-          'Erreur lors du chargement du menu:',
-          error
-        )
-
-        setMenuError('Impossible de charger le menu.')
-      } finally {
-        setLoadingMenu(false)
+      if (!response.ok) {
+        throw new Error(data?.error || 'Impossible de récupérer le menu')
       }
-    }
 
-    loadMenu()
+      if (!Array.isArray(data)) {
+        throw new Error('Réponse du menu invalide')
+      }
+
+      setMenuItems(data as MenuItem[])
+    } catch (error) {
+      console.error('Erreur lors du chargement du menu:', error)
+      setMenuError(
+        error instanceof Error ? error.message : 'Impossible de charger le menu.'
+      )
+    } finally {
+      setLoadingMenu(false)
+    }
   }, [])
+
+  useEffect(() => {
+    void loadMenu()
+  }, [loadMenu])
+
+  const categories = [
+    'Tous',
+    ...Array.from(new Set(menuItems.map((item) => item.category.name))),
+  ]
 
   const shownItems =
     filter === 'Tous'
@@ -548,8 +551,15 @@ export default function RestaurantSite() {
             )}
 
             {menuError && (
-              <div className="mt-10 text-sm text-red-700">
-                {menuError}
+              <div className="mt-10 flex items-center gap-4 text-sm text-red-700">
+                <span>{menuError}</span>
+                <button
+                  type="button"
+                  onClick={() => void loadMenu()}
+                  className="underline underline-offset-4"
+                >
+                  Réessayer
+                </button>
               </div>
             )}
 
@@ -1028,9 +1038,23 @@ export default function RestaurantSite() {
 
                 {/* SUCCES */}
                 {submitted && (
-                  <div className="flex items-center gap-2 bg-green-50 px-4 py-3 text-sm text-green-700 md:col-span-2">
-                    <Check size={17} />
-                    Votre demande de réservation a été envoyée avec succès.
+                  <div className="flex items-start gap-3 rounded-sm bg-green-50 px-4 py-4 text-sm text-green-700 md:col-span-2">
+                    <Check
+                      size={18}
+                      className="mt-0.5 shrink-0"
+                    />
+
+                    <div>
+                      <p className="font-semibold">
+                        Votre demande de réservation a bien été envoyée.
+                      </p>
+
+                      <p className="mt-1 leading-6">
+                        Elle est actuellement en attente de confirmation
+                        du restaurant. Vous recevrez un email dès que
+                        votre réservation sera confirmée ou annulée.
+                      </p>
+                    </div>
                   </div>
                 )}
 
@@ -1048,7 +1072,7 @@ export default function RestaurantSite() {
                       Demande envoyée
                     </>
                   ) : (
-                    'Book my table'
+                    'Envoyer ma demande'
                   )}
                 </button>
               </form>

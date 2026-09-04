@@ -35,17 +35,20 @@ model MenuItem {
 }
 
 model Reservation {
-  id             String            @id @default(cuid())
-  fullName       String
-  phone          String
-  email          String
-  guests         Int
-  date           DateTime          @db.Date
-  time           String
-  specialRequest String?
-  status         ReservationStatus @default(PENDING)
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  id                 String             @id @default(cuid())
+  fullName           String
+  phone              String
+  email              String
+  guests             Int
+  date               DateTime           @db.Date
+  time               String
+  specialRequest     String?
+  status             ReservationStatus  @default(PENDING)
+  activeKey          String?            @unique
+  notificationStatus ReservationStatus?
+  notificationSentAt DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
 
   @@index([date])
   @@index([status])

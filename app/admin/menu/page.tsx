@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
 type MenuItem = {
@@ -60,13 +60,14 @@ export default function AdminMenuPage() {
   const [showForm, setShowForm] = useState(false)
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  const itemOperations = useRef(new Set<string>())
 
   const [editingId, setEditingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [togglingId, setTogglingId] = useState<string | null>(null)
 
-  const [formData, setFormData] =
-    useState<FormData>(emptyForm)
+  const [formData, setFormData] = useState<FormData>(emptyForm)
 
   // =====================================================
   // CHARGER MENU + CATEGORIES
@@ -78,8 +79,11 @@ export default function AdminMenuPage() {
         setLoading(true)
         setError('')
 
-        // Vérification authentification
-        const authResponse = await fetch('/api/auth/me')
+        // Vérifier l'authentification
+        const authResponse = await fetch('/api/auth/me', {
+          method: 'GET',
+          cache: 'no-store',
+        })
 
         if (!authResponse.ok) {
           router.replace('/admin/login')
@@ -87,31 +91,45 @@ export default function AdminMenuPage() {
         }
 
         // Charger le menu
-        const menuResponse = await fetch('/api/admin/menu')
+        const menuResponse = await fetch('/api/admin/menu', {
+          method: 'GET',
+          cache: 'no-store',
+        })
+
+        if (menuResponse.status === 401) {
+          router.replace('/admin/login')
+          return
+        }
 
         if (!menuResponse.ok) {
+          const data = await menuResponse.json().catch(() => null)
+
           throw new Error(
-            'Impossible de récupérer le menu'
+            data?.error || 'Impossible de récupérer le menu'
           )
         }
 
-        const menuData: MenuItem[] =
-          await menuResponse.json()
+        const menuData: MenuItem[] = await menuResponse.json()
 
         setMenuItems(menuData)
 
         // Charger les catégories
-        const categoriesResponse =
-          await fetch('/api/categories')
+        const categoriesResponse = await fetch('/api/categories', {
+          method: 'GET',
+          cache: 'no-store',
+        })
+
+        if (categoriesResponse.status === 401) {
+          router.replace('/admin/login')
+          return
+        }
 
         if (!categoriesResponse.ok) {
-          if (categoriesResponse.status === 401) {
-            router.replace('/admin/login')
-            return
-          }
+          const data = await categoriesResponse.json().catch(() => null)
 
           throw new Error(
-            'Impossible de récupérer les catégories'
+            data?.error ||
+              'Impossible de récupérer les catégories'
           )
         }
 
@@ -124,12 +142,11 @@ export default function AdminMenuPage() {
           setFormData((current) => ({
             ...current,
             categoryId:
-              current.categoryId ||
-              categoriesData[0].id,
+              current.categoryId || categoriesData[0].id,
           }))
         }
       } catch (error) {
-        console.error(error)
+        console.error('Erreur chargement menu:', error)
 
         setError(
           error instanceof Error
@@ -158,6 +175,21 @@ export default function AdminMenuPage() {
     }))
 
     setFormError('')
+  }
+
+  // =====================================================
+  // RESET FORMULAIRE
+  // =====================================================
+
+  const resetForm = () => {
+    setShowForm(false)
+    setEditingId(null)
+    setFormError('')
+
+    setFormData({
+      ...emptyForm,
+      categoryId: categories[0]?.id || '',
+    })
   }
 
   // =====================================================
@@ -209,7 +241,7 @@ export default function AdminMenuPage() {
   }
 
   // =====================================================
-  // FERMER LE FORMULAIRE
+  // FERMER FORMULAIRE
   // =====================================================
 
   const handleCancelForm = () => {
@@ -217,14 +249,7 @@ export default function AdminMenuPage() {
       return
     }
 
-    setShowForm(false)
-    setEditingId(null)
-    setFormError('')
-
-    setFormData({
-      ...emptyForm,
-      categoryId: categories[0]?.id || '',
-    })
+    resetForm()
   }
 
   // =====================================================
@@ -235,6 +260,9 @@ export default function AdminMenuPage() {
     e: React.FormEvent<HTMLFormElement>
   ) => {
     e.preventDefault()
+
+    if (savingRef.current) return
+    savingRef.current = true
 
     setSaving(true)
     setFormError('')
@@ -311,7 +339,7 @@ export default function AdminMenuPage() {
           }
         )
 
-        const data = await response.json()
+        const data = await response.json().catch(() => null)
 
         if (response.status === 401) {
           router.replace('/admin/login')
@@ -320,8 +348,14 @@ export default function AdminMenuPage() {
 
         if (!response.ok) {
           throw new Error(
-            data.error ||
+            data?.error ||
               'Impossible de modifier le plat.'
+          )
+        }
+
+        if (!data?.menuItem) {
+          throw new Error(
+            'Le serveur n’a pas retourné le plat modifié.'
           )
         }
 
@@ -333,7 +367,7 @@ export default function AdminMenuPage() {
           )
         )
 
-        handleCancelForm()
+        resetForm()
 
         return
       }
@@ -350,7 +384,7 @@ export default function AdminMenuPage() {
         body: JSON.stringify(payload),
       })
 
-      const data = await response.json()
+      const data = await response.json().catch(() => null)
 
       if (response.status === 401) {
         router.replace('/admin/login')
@@ -359,8 +393,14 @@ export default function AdminMenuPage() {
 
       if (!response.ok) {
         throw new Error(
-          data.error ||
+          data?.error ||
             "Impossible d'ajouter le plat."
+        )
+      }
+
+      if (!data?.menuItem) {
+        throw new Error(
+          'Le serveur n’a pas retourné le plat créé.'
         )
       }
 
@@ -369,7 +409,7 @@ export default function AdminMenuPage() {
         data.menuItem,
       ])
 
-      handleCancelForm()
+      resetForm()
     } catch (error) {
       console.error(
         'Erreur sauvegarde plat:',
@@ -382,6 +422,7 @@ export default function AdminMenuPage() {
           : 'Impossible de sauvegarder le plat.'
       )
     } finally {
+      savingRef.current = false
       setSaving(false)
     }
   }
@@ -399,6 +440,9 @@ export default function AdminMenuPage() {
       return
     }
 
+    if (itemOperations.current.has(id)) return
+    itemOperations.current.add(id)
+
     try {
       setDeletingId(id)
       setError('')
@@ -410,7 +454,7 @@ export default function AdminMenuPage() {
         }
       )
 
-      const data = await response.json()
+      const data = await response.json().catch(() => null)
 
       if (response.status === 401) {
         router.replace('/admin/login')
@@ -419,7 +463,7 @@ export default function AdminMenuPage() {
 
       if (!response.ok) {
         throw new Error(
-          data.error ||
+          data?.error ||
             'Impossible de supprimer le plat.'
         )
       }
@@ -441,6 +485,7 @@ export default function AdminMenuPage() {
           : 'Impossible de supprimer le plat.'
       )
     } finally {
+      itemOperations.current.delete(id)
       setDeletingId(null)
     }
   }
@@ -452,6 +497,9 @@ export default function AdminMenuPage() {
   const handleToggleAvailability = async (
     item: MenuItem
   ) => {
+    if (itemOperations.current.has(item.id)) return
+    itemOperations.current.add(item.id)
+
     try {
       setTogglingId(item.id)
       setError('')
@@ -464,19 +512,12 @@ export default function AdminMenuPage() {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            name: item.name,
-            description: item.description,
-            price: item.price,
-            image: item.image,
-            tags: item.tags,
-            categoryId: item.categoryId,
-            chef: item.chef,
             available: !item.available,
           }),
         }
       )
 
-      const data = await response.json()
+      const data = await response.json().catch(() => null)
 
       if (response.status === 401) {
         router.replace('/admin/login')
@@ -485,8 +526,14 @@ export default function AdminMenuPage() {
 
       if (!response.ok) {
         throw new Error(
-          data.error ||
+          data?.error ||
             'Impossible de modifier la disponibilité.'
+        )
+      }
+
+      if (!data?.menuItem) {
+        throw new Error(
+          'Le serveur n’a pas retourné le plat modifié.'
         )
       }
 
@@ -509,6 +556,7 @@ export default function AdminMenuPage() {
           : 'Impossible de modifier la disponibilité.'
       )
     } finally {
+      itemOperations.current.delete(item.id)
       setTogglingId(null)
     }
   }

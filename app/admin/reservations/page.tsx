@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
 type ReservationStatus =
@@ -29,7 +29,9 @@ export default function AdminReservationsPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [checkingAuth, setCheckingAuth] = useState(true)
+  const [authenticated, setAuthenticated] = useState(false)
   const [updatingId, setUpdatingId] = useState<string | null>(null)
+  const updatingReservations = useRef(new Set<string>())
   const [loggingOut, setLoggingOut] = useState(false)
 
   // =====================================================
@@ -47,6 +49,8 @@ export default function AdminReservationsPage() {
           router.replace('/admin/login')
           return
         }
+
+        setAuthenticated(true)
       } catch (error) {
         console.error('Authentication error:', error)
         router.replace('/admin/login')
@@ -63,7 +67,7 @@ export default function AdminReservationsPage() {
   // =====================================================
 
   useEffect(() => {
-    if (checkingAuth) {
+    if (checkingAuth || !authenticated) {
       return
     }
 
@@ -111,7 +115,7 @@ export default function AdminReservationsPage() {
     }
 
     loadReservations()
-  }, [checkingAuth, router])
+  }, [authenticated, checkingAuth, router])
 
   // =====================================================
   // MODIFIER LE STATUT
@@ -121,6 +125,9 @@ export default function AdminReservationsPage() {
     id: string,
     status: ReservationStatus
   ) => {
+    if (updatingReservations.current.has(id)) return
+    updatingReservations.current.add(id)
+
     try {
       setUpdatingId(id)
       setError('')
@@ -138,7 +145,7 @@ export default function AdminReservationsPage() {
         }
       )
 
-      const data = await response.json()
+      const data = await response.json().catch(() => null)
 
       if (response.status === 401) {
         router.replace('/admin/login')
@@ -147,18 +154,19 @@ export default function AdminReservationsPage() {
 
       if (!response.ok) {
         throw new Error(
-          data.error ||
+          data?.error ||
             'Impossible de modifier le statut.'
         )
+      }
+
+      if (!data?.reservation) {
+        throw new Error('Le serveur n’a pas retourné la réservation modifiée.')
       }
 
       setReservations((currentReservations) =>
         currentReservations.map((reservation) =>
           reservation.id === id
-            ? {
-                ...reservation,
-                status,
-              }
+            ? data.reservation
             : reservation
         )
       )
@@ -174,6 +182,7 @@ export default function AdminReservationsPage() {
           : 'Impossible de modifier le statut.'
       )
     } finally {
+      updatingReservations.current.delete(id)
       setUpdatingId(null)
     }
   }
@@ -269,7 +278,7 @@ export default function AdminReservationsPage() {
   // VERIFICATION SESSION
   // =====================================================
 
-  if (checkingAuth) {
+  if (checkingAuth || !authenticated) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#faf7f0]">
         <p className="text-sm text-gray-600">

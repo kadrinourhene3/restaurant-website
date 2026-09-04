@@ -37,6 +37,7 @@ export default function AdminPage() {
   const [error, setError] = useState('')
 
   const [checkingAuth, setCheckingAuth] = useState(true)
+  const [authenticated, setAuthenticated] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
 
   // =====================================================
@@ -54,6 +55,8 @@ export default function AdminPage() {
           router.replace('/admin/login')
           return
         }
+
+        setAuthenticated(true)
       } catch (error) {
         console.error('Authentication check error:', error)
         router.replace('/admin/login')
@@ -70,7 +73,7 @@ export default function AdminPage() {
   // =====================================================
 
   useEffect(() => {
-    if (checkingAuth) {
+    if (checkingAuth || !authenticated) {
       return
     }
 
@@ -146,7 +149,7 @@ export default function AdminPage() {
     }
 
     loadDashboard()
-  }, [checkingAuth, router])
+  }, [authenticated, checkingAuth, router])
 
   // =====================================================
   // DECONNEXION
@@ -303,7 +306,7 @@ export default function AdminPage() {
   // VERIFICATION SESSION
   // =====================================================
 
-  if (checkingAuth) {
+  if (checkingAuth || !authenticated) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#faf7f0]">
         <p className="text-sm text-gray-600">
